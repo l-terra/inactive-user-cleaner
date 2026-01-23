@@ -1,8 +1,7 @@
 #!/bin/bash
 
 # --- CONFIGURAÇÃO DO INSTALADOR ---
-# Edite aqui os usuários que NUNCA devem ser apagados nessas máquinas
-# IMPORTANTE: Garanta que seu usuário e 'ubuntu'/'admin' estejam aqui.
+# Edite aqui os usuários que NUNCA devem ser apagados
 WHITELIST_CONF="cest root admin ubuntu suporte"
 
 echo "--- Iniciando Instalação do Script de Limpeza ---"
@@ -31,7 +30,7 @@ awk -F: -v min=\$UID_MIN -v max=\$UID_MAX '{if (\$3 >= min && \$3 <= max) print 
     # 2. Verificação de Arquivos
     if [ -d "\$home_dir" ]; then
         # Busca arquivos modificados há MENOS de 90 dias
-        atividade_recente=\$(find "\$home_dir" -type f -mtime -"-\$DIAS_INATIVOS" -print -quit 2>/dev/null)
+        atividade_recente=\$(find "\$home_dir" -type f -mtime -\$DIAS_INATIVOS -print -quit 2>/dev/null)
         
         if [ -n "\$atividade_recente" ]; then
             echo "[ATIVO] Mantendo '\$user'. Arquivo recente detectado."
@@ -43,7 +42,6 @@ awk -F: -v min=\$UID_MIN -v max=\$UID_MAX '{if (\$3 >= min && \$3 <= max) print 
 
     # 3. Deleção
     echo "[ALERTA] DELETANDO USUÁRIO INATIVO: \$user"
-    # O backup será salvo em /var/backups/usuarios_deletados para organização
     mkdir -p /var/backups/usuarios_deletados
     cd /var/backups/usuarios_deletados
     deluser --remove-home --backup "\$user"
@@ -52,33 +50,10 @@ EOF
 
 # 2. Dar permissão de execução
 chmod +x /usr/local/bin/limpa_usuarios.sh
-echo "[OK] Script criado em /usr/local/bin/limpa_usuarios.sh"
+echo "[OK] Script corrigido e atualizado em /usr/local/bin/limpa_usuarios.sh"
 
-# 3. Criar o Serviço Systemd (Para rodar no boot)
-cat <<EOF > /etc/systemd/system/limpeza-usuarios.service
-[Unit]
-Description=Limpeza Automatica de Usuarios Inativos
-After=network.target local-fs.target
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/bin/limpa_usuarios.sh
-# Redireciona a saída para um arquivo de log
-StandardOutput=append:/var/log/limpeza_usuarios.log
-StandardError=append:/var/log/limpeza_usuarios.log
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-echo "[OK] Serviço Systemd criado."
-
-# 4. Ativar e Iniciar o serviço
+# 3. Reiniciar o serviço para pegar o script novo
 systemctl daemon-reload
-systemctl enable limpeza-usuarios.service
-# systemctl start limpeza-usuarios.service # Descomente se quiser rodar AGORA também
+echo "[OK] Serviço Systemd recarregado."
 
-echo "--- Instalação Concluída! ---"
-echo "O script rodará automaticamente em todo boot."
-echo "Logs estarão em: /var/log/limpeza_usuarios.log"
-echo "Backups (se houver exclusão) estarão em: /var/backups/usuarios_deletados"
+echo "--- Correção Concluída! ---"
