@@ -1,12 +1,12 @@
 #!/bin/bash
 
-# --- CONFIGURAÇÃO DO INSTALADOR ---
-# Edite aqui os usuários que NUNCA devem ser apagados
+# --- CONFIGURAÇÃO ---
+# Usuários blindados (nunca serão apagados)
 WHITELIST_CONF="cest root admin ubuntu suporte"
 
-echo "--- Iniciando Instalação Completa do Script de Limpeza (V3) ---"
+echo "--- Instalando (Lógica Híbrida: Login OU Arquivos) ---"
 
-# 1. Criar o script de limpeza em /usr/local/bin (Com a lógica corrigida)
+# 1. Criar o script de limpeza
 cat <<EOF > /usr/local/bin/limpa_usuarios.sh
 #!/bin/bash
 
@@ -16,43 +16,52 @@ UID_MIN=1000
 UID_MAX=60000
 WHITELIST="$WHITELIST_CONF"
 
-echo "Iniciando verificação de inatividade (Boot: \$(date))"
+echo "Iniciando verificação (Boot: \$(date))"
 
-# Loop pelos usuários humanos
+# Itera sobre usuários humanos
 awk -F: -v min=\$UID_MIN -v max=\$UID_MAX '{if (\$3 >= min && \$3 <= max) print \$1 ":" \$6}' /etc/passwd | while IFS=":" read -r user home_dir; do
     
-    # 1. Proteção de Whitelist
+    # --- CHECAGEM 0: Whitelist ---
     if [[ " \$WHITELIST " =~ " \$user " ]]; then
         echo "[PROTEGIDO] Usuário '\$user' na whitelist."
         continue
     fi
 
-    # 2. Verificação de Arquivos
+    # --- CHECAGEM 1: Login (Lastlog) ---
+    # O comando 'lastlog -t X' lista APENAS quem logou nos últimos X dias.
+    # Se o usuário aparecer nessa lista, ele está salvo.
+    if lastlog -t \$DIAS_INATIVOS | grep -q "^\$user "; then
+        echo "[ATIVO] Mantendo '\$user'. Login detectado nos últimos \$DIAS_INATIVOS dias."
+        continue
+    fi
+
+    # --- CHECAGEM 2: Arquivos (Plano B) ---
+    # Se chegou aqui, o usuário NÃO logou recentemente. Vamos ver se ele tem arquivos novos.
     if [ -d "\$home_dir" ]; then
-        # Busca arquivos modificados há MENOS de 90 dias (-90)
+        # Busca arquivos modificados recentemente
         atividade_recente=\$(find "\$home_dir" -type f -mtime -\$DIAS_INATIVOS -print -quit 2>/dev/null)
         
         if [ -n "\$atividade_recente" ]; then
-            echo "[ATIVO] Mantendo '\$user'. Arquivo recente detectado."
+            echo "[ATIVO] Mantendo '\$user'. Sem login, mas arquivos recentes encontrados."
             continue
         fi
     else
         echo "[AVISO] Usuário '\$user' sem home."
     fi
 
-    # 3. Deleção
-    echo "[ALERTA] DELETANDO USUÁRIO INATIVO: \$user"
+    # --- AÇÃO: Deleção ---
+    # Se chegou aqui: Não está na whitelist E Não logou E Não tem arquivos novos.
+    echo "[ALERTA] DELETANDO USUÁRIO TOTALMENTE INATIVO: \$user"
     mkdir -p /var/backups/usuarios_deletados
     cd /var/backups/usuarios_deletados
     deluser --remove-home --backup "\$user"
 done
 EOF
 
-# 2. Dar permissão de execução
 chmod +x /usr/local/bin/limpa_usuarios.sh
-echo "[OK] Script de limpeza criado em /usr/local/bin/limpa_usuarios.sh"
+echo "[OK] Script atualizado com lógica híbrida."
 
-# 3. Criar o Serviço Systemd (O PASSO QUE FALTOU ANTES)
+# 2. Garante que o serviço existe e está ativo
 cat <<EOF > /etc/systemd/system/limpeza-usuarios.service
 [Unit]
 Description=Limpeza Automatica de Usuarios Inativos
@@ -68,11 +77,6 @@ StandardError=append:/var/log/limpeza_usuarios.log
 WantedBy=multi-user.target
 EOF
 
-echo "[OK] Arquivo de Serviço Systemd recriado."
-
-# 4. Ativar e Iniciar
 systemctl daemon-reload
 systemctl enable limpeza-usuarios.service
-echo "[OK] Serviço ativado para o próximo boot."
-
-echo "--- Instalação V3 Concluída! ---"
+echo "--- Instalação Concluída! ---"
