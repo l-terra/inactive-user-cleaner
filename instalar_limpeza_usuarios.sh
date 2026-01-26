@@ -3,13 +3,13 @@
 # --- CONFIGURAÇÃO GLOBAL ---
 # Usuários que NUNCA devem ser apagados.
 # Adicione ou remova usuários desta lista conforme a necessidade da máquina.
-WHITELIST_CONF="cest root admin ubuntu suporte"
+WHITELIST_CONF="root admin ubuntu suporte"
 
 # Definição de Cores para o Instalador
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 RED='\033[0;31m'
-NC='\033[0m' # No Color
+NC='\033[0m'
 
 clear
 echo -e "${BLUE}==========================================================${NC}"
@@ -18,7 +18,6 @@ echo -e "${BLUE}==========================================================${NC}"
 echo -e "Preparando instalação..."
 
 # 1. Criar o script de limpeza em /usr/local/bin
-# Usamos 'cat' para escrever o arquivo script com as cores embutidas
 cat <<EOF > /usr/local/bin/limpa_usuarios.sh
 #!/bin/bash
 
@@ -50,7 +49,7 @@ log "START" "Iniciando ciclo de verificação de inatividade..." "\$C_CYAN"
 # Itera sobre usuários humanos (UID entre MIN e MAX)
 awk -F: -v min=\$UID_MIN -v max=\$UID_MAX '{if (\$3 >= min && \$3 <= max) print \$1 ":" \$6}' /etc/passwd | while IFS=":" read -r user home_dir; do
     
-    # --- PASSO 0: Proteção (Whitelist) ---
+    # --- PASSO 0: WHITELIST ---
     if [[ " \$WHITELIST " =~ " \$user " ]]; then
         log "SKIP"  "Usuário '\$user' está na lista de proteção (Whitelist)." "\$C_YELLOW"
         continue
@@ -63,7 +62,7 @@ awk -F: -v min=\$UID_MIN -v max=\$UID_MAX '{if (\$3 >= min && \$3 <= max) print 
         continue
     fi
 
-    # --- PASSO 2: Checagem de Arquivos (Plano B) ---
+    # --- PASSO 2: Checagem de Arquivos ---
     # Se não logou, verifica se houve modificação de arquivos recentemente
     if [ -d "\$home_dir" ]; then
         atividade_recente=\$(find "\$home_dir" -type f -mtime -\$DIAS_INATIVOS -print -quit 2>/dev/null)
@@ -102,7 +101,7 @@ EOF
 chmod +x /usr/local/bin/limpa_usuarios.sh
 echo -e "[ ${GREEN}OK${NC} ] Script principal criado em /usr/local/bin/limpa_usuarios.sh"
 
-# 2. Criar o Serviço Systemd (Com Delay de Segurança)
+# 2. Criar o Serviço Systemd
 cat <<EOF > /etc/systemd/system/limpeza-usuarios.service
 [Unit]
 Description=Limpeza Automatica de Usuarios Inativos
